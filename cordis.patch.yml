@@ -1,0 +1,5 @@
+# dsh bundle patch: inserts this plugin into a profile's layer stack.
+# The browser half is picked up through this package's dsh.client declaration.
+- insert:
+    - id: dsh-translation-plugin
+      name: 'dsh-translation-plugin'

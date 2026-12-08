@@ -1,0 +1,57 @@
+{
+  "name": "dsh-translation-plugin",
+  "version": "1.0.0",
+  "description": "DeepSeek Harness 双语翻译插件：左侧栏入口，双向翻译、模型设置与专业名词管理。",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "displayName": "翻译",
+  "icon": "icon.svg",
+  "author": "ELMJ <djp175@126.com>",
+  "keywords": [
+    "dsh",
+    "dsh-plugins",
+    "deepseek-harness",
+    "deepseek-harness-plugin",
+    "translation",
+    "bilingual",
+    "i18n",
+    "glossary"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/erlingmijiang/dsh-translation-plugin.git"
+  },
+  "homepage": "https://github.com/erlingmijiang/dsh-translation-plugin#readme",
+  "bugs": {
+    "url": "https://github.com/erlingmijiang/dsh-translation-plugin/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [],
+      "platform": "web"
+    }
+  }
+}
