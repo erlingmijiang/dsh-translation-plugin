@@ -15,14 +15,28 @@
 
 ## 安装
 
+<!-- dsh-plugin-upload:install:start -->
+
+从 npm 下载：
+
 ```bash
-# 本地插件目录安装
-plugin_manager install_bundle target=dsh-translation-plugin
-# 启用
-plugin_manager set_plugin target=include:dsh-translation-plugin enabled=true
+npm install dsh-translation-plugin
 ```
 
-安装后刷新或重开 DSH 窗口，左侧栏出现「翻译」图标。
+在 DSH 中安装并启用（DSH 会通过 npm registry / pnpm 把包装进当前 profile）：
+
+```bash
+plugin_manager install_bundle target="dsh-translation-plugin"
+plugin_manager set_plugin target="include:dsh-translation-plugin" enabled=true
+```
+
+要求 DSH `>=0.2.0`（`engines.dsh`）。
+
+安装后如界面未刷新，重开 DSH 窗口或刷新页面。
+
+npm 页面：<https://www.npmjs.com/package/dsh-translation-plugin>
+
+<!-- dsh-plugin-upload:install:end -->
 
 ## 使用
 
