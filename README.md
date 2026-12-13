@@ -2,16 +2,17 @@
 
 # dsh-translation-plugin（翻译）
 
-给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）桌面端加一个**左侧栏翻译入口**：左侧栏点「翻译」进入整页翻译面板，支持双向翻译、模型设置与专业名词管理。
+给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）桌面端加一个**左侧栏翻译入口**：左侧栏点「翻译」进入整页翻译面板，支持双向翻译与专业名词管理，模型直接使用 DSH 里已配置好的默认模型。
 
 ## 功能
 
-- **双向翻译**：选好「语种 A / 语种 B」，输入原文点翻译，译文出现在右侧；一键交换语种、清空、复制。
+- **双向翻译**：选好「语种 A / 语种 B」，输入原文点翻译，译文出现在右侧；一键交换语种、清空、复制。A 与 B 不允许相同（选到同一个语种会与对方互换，避免「英→英」空转）。
 - **12 种语言**：中文、English、日本語、한국어、Français、Deutsch、Español、Русский、Português、Italiano、العربية、Tiếng Việt。
-- **自动判向**：原文留空或未指定方向时，按字符区间粗略判断源语言，自动决定翻译方向。
-- **模型设置**：支持 DeepSeek、OpenAI、OpenRouter 三个预置 Provider，也可手填任意 OpenAI 兼容的 Base URL、模型名与 API Key；可开关「长思考」（DeepSeek / 兼容推理模型）。
+- **自动判向**：按字符区间估算主要语种（非拉丁字符按 2 倍权重，中文短句也能压过夹杂的英文术语），以语种 A 为主时译为 B，其余（含混合文本）译为 A。
+- **长文本与中英混排**：翻译指令随原文一起下发，并禁止回显原文；模型若仍返回原文，会自动改用更强硬的指令重试一次，再失败才报错；输出被上限截断时提示分段翻译。
+- **零模型配置**：不提供模型 / Provider / API Key 设置，翻译一律走 DSH 当前默认模型（`agentDefaultModel` → `ctx.llm`），设置页只读显示正在使用的 provider / model。
 - **专业名词**：维护术语表（原文 ↔ 译文），翻译时随系统提示一起下发，保证术语一致；支持导入 / 导出 JSON。
-- **本地配置**：模型、Key、语种、术语表都存在浏览器 `localStorage`，Host 半区无状态，只负责拼提示词并转发一次 chat-completions 请求。
+- **本地配置**：语种与术语表存在浏览器 `localStorage`，Host 半区无状态；旧版本遗留的 provider / model / Base URL / API Key 字段会在打开时被清理。
 
 ## 安装
 
@@ -41,15 +42,15 @@ npm 页面：<https://www.npmjs.com/package/dsh-translation-plugin>
 ## 使用
 
 1. 左侧栏点「翻译」；
-2. 第一次使用先在「设置 → 模型设置」里填 API Key（DeepSeek / OpenAI / 自定义 Base URL）；
-3. 选语种 A、语种 B，输入原文 → 点「翻译」；
+2. 直接输入原文 → 点「翻译」（不需要任何模型配置，模型跟随 DSH 默认模型）；
+3. 选语种 A、语种 B 可改变翻译方向，例如 A=中文、B=English；
 4. 需要固定译法时，在「专业名词」里加术语，或导入已有 JSON。
 
 ## 结构
 
 ```
 dsh-translation-plugin/
-├── index.js            # Host 半区：POST /__dsh-translation/api（languages / detect / translate）
+├── index.js            # Host 半区：POST /__dsh-translation/api（languages / detect / model / translate）
 ├── client.js           # Web Client 半区：sidebar.panellist 图标 + main 翻译页
 ├── cordis.patch.yml    # bundle patch，把插件插进 profile 层叠
 ├── locale/zh.json      # 中文文案
@@ -59,9 +60,9 @@ dsh-translation-plugin/
 
 ## 数据与隐私
 
-- API Key 只保存在当前浏览器的 `localStorage`，不写入插件目录、不随包分发；
-- Host 半区只向配置的 Base URL 发一次 `POST /chat/completions`，不做任何持久化；
-- 请求体上限 2 MB，超限直接拒绝。
+- 插件不接触任何 API Key：翻译请求由 DSH 的 `ctx.llm` 以 DSH 默认模型发出；
+- Host 半区不含凭据、不做任何持久化，只拼提示词并收集流式输出；
+- 请求体上限 4 MB、单次文本上限 20 万字符，超限直接拒绝；单次翻译超时 180 秒。
 
 ## 许可证
 

@@ -1,7 +1,7 @@
 {
   "name": "dsh-translation-plugin",
-  "version": "1.0.1",
-  "description": "DeepSeek Harness 双语翻译插件：左侧栏入口，双向翻译、模型设置与专业名词管理。",
+  "version": "1.1.0",
+  "description": "DeepSeek Harness 双语翻译插件：左侧栏入口，双向翻译与专业名词管理，直接使用 DSH 默认模型。",
   "license": "MIT",
   "type": "module",
   "main": "index.js",
@@ -16,7 +16,8 @@
     "translation",
     "bilingual",
     "i18n",
-    "glossary"
+    "glossary",
+    "chinese"
   ],
   "repository": {
     "type": "git",

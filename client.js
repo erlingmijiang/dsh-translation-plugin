@@ -6,8 +6,8 @@
 //   sidebar.panellist : the left-rail icon (id = PANEL_ID)
 //   main              : the page shown when that icon is active (key = PANEL_ID)
 //
-// Configuration lives in localStorage; the host half only proxies the LLM
-// call, so this half never needs a settings transport.
+// Configuration lives in localStorage; the model is never configured here —
+// the host half always calls DSH's own default model.
 (function (root) {
   if (!root || !root.__ModuleLoader__ || typeof root.__ModuleLoader__.load !== 'function') return;
   root.__ModuleLoader__.load({
@@ -46,25 +46,32 @@
       for (var li = 0; li < LANGUAGES.length; li += 1) LANG_NAMES[LANGUAGES[li].code] = LANGUAGES[li].name;
 
       var DEFAULT_CONFIG = {
-        provider: 'deepseek',
-        model: 'deepseek-chat',
-        baseUrl: '',
-        apiKey: '',
-        enableThinking: false, // 默认关闭长思考，速度优先
         languageA: 'zh',
         languageB: 'en',
         glossary: []
       };
 
       // ── config persistence ────────────────────────────────────────────
+      /**
+       * 只保留语种与术语表。旧版本存在同一份 localStorage 里的
+       * provider/model/baseUrl/apiKey/enableThinking 一律丢弃：模型改由
+       * DSH 默认模型提供，插件不再保存任何凭据。
+       */
+      function normalizeConfig(input) {
+        var next = Object.assign({}, DEFAULT_CONFIG);
+        if (input && typeof input.languageA === 'string' && input.languageA) next.languageA = input.languageA;
+        if (input && typeof input.languageB === 'string' && input.languageB) next.languageB = input.languageB;
+        // A === B 等于让模型「把英文翻成英文」，是旧版返回原文的根因。
+        if (next.languageA === next.languageB) next.languageB = next.languageA === 'zh' ? 'en' : 'zh';
+        next.glossary = Array.isArray(input && input.glossary) ? input.glossary : [];
+        return next;
+      }
+
       function readConfig() {
         try {
           var raw = root.localStorage && root.localStorage.getItem(STORAGE_KEY);
           if (!raw) return Object.assign({}, DEFAULT_CONFIG);
-          var parsed = JSON.parse(raw);
-          var merged = Object.assign({}, DEFAULT_CONFIG, parsed || {});
-          if (!Array.isArray(merged.glossary)) merged.glossary = [];
-          return merged;
+          return normalizeConfig(JSON.parse(raw));
         } catch (e) {
           return Object.assign({}, DEFAULT_CONFIG);
         }
@@ -240,12 +247,41 @@
         var adding = addState[0];
         var setAdding = addState[1];
         var fileRef = React.useRef(null);
+        var modelState = useState(null);
+        var modelInfo = modelState[0];
+        var setModelInfo = modelState[1];
 
         useEffect(function () {
           setDraft(Object.assign({}, props.config));
         }, [props.open]);
 
+        // 只读展示 DSH 当前默认模型：模型不在插件里配置。
+        useEffect(function () {
+          if (!props.open) return undefined;
+          var alive = true;
+          callApi({ action: 'model' }).then(function (data) {
+            if (alive) setModelInfo(data && !data.error ? data : null);
+          }).catch(function () { /* 取不到只显示通用提示 */ });
+          return function () { alive = false; };
+        }, [props.open]);
+
         if (!props.open) return null;
+
+        /**
+         * 改语种时保持 A ≠ B：选了对方当前的语种就自动互换，
+         * 而不是留一个「英→英」的空转配置。
+         */
+        function setLanguage(which, code) {
+          var next = Object.assign({}, draft);
+          if (which === 'a') {
+            next.languageA = code;
+            if (next.languageB === code) next.languageB = draft.languageA;
+          } else {
+            next.languageB = code;
+            if (next.languageA === code) next.languageA = draft.languageB;
+          }
+          setDraft(next);
+        }
 
         function patch(key, value) {
           var next = Object.assign({}, draft);
@@ -312,7 +348,7 @@
         }
 
         function save() {
-          props.onSave(Object.assign({}, draft));
+          props.onSave(normalizeConfig(draft));
         }
 
         var glossary = draft.glossary || [];
@@ -324,66 +360,6 @@
               h('button', { className: 'dsh-tr-iconbtn', onClick: props.onClose, title: '关闭' }, h(IconClose, { size: 16 }))
             ),
             h('div', { className: 'dsh-tr-mbody' },
-              // model section
-              h('div', { className: 'dsh-tr-sec' },
-                h('div', { className: 'dsh-tr-sec-title' }, '模型设置'),
-                h('div', { className: 'dsh-tr-grid2' },
-                  h('div', { className: 'dsh-tr-field' },
-                    h('label', { className: 'dsh-tr-label' }, 'Provider'),
-                    h('select', {
-                      className: 'dsh-tr-select',
-                      value: draft.provider || 'deepseek',
-                      onChange: function (e) { patch('provider', e.target.value); }
-                    },
-                      h('option', { value: 'deepseek' }, 'DeepSeek'),
-                      h('option', { value: 'openai' }, 'OpenAI'),
-                      h('option', { value: 'openrouter' }, 'OpenRouter'),
-                      h('option', { value: 'custom' }, '自定义')
-                    )
-                  ),
-                  h('div', { className: 'dsh-tr-field' },
-                    h('label', { className: 'dsh-tr-label' }, '模型'),
-                    h('input', {
-                      className: 'dsh-tr-input',
-                      value: draft.model || '',
-                      placeholder: 'deepseek-chat',
-                      onChange: function (e) { patch('model', e.target.value); }
-                    })
-                  )
-                ),
-                h('div', { className: 'dsh-tr-field' },
-                  h('label', { className: 'dsh-tr-label' }, 'API Base URL（留空使用默认）'),
-                  h('input', {
-                    className: 'dsh-tr-input',
-                    value: draft.baseUrl || '',
-                    placeholder: 'https://api.deepseek.com/v1',
-                    onChange: function (e) { patch('baseUrl', e.target.value); }
-                  })
-                ),
-                h('div', { className: 'dsh-tr-field' },
-                  h('label', { className: 'dsh-tr-label' }, 'API Key'),
-                  h('input', {
-                    className: 'dsh-tr-input',
-                    type: 'password',
-                    value: draft.apiKey || '',
-                    placeholder: 'sk-...',
-                    onChange: function (e) { patch('apiKey', e.target.value); }
-                  })
-                ),
-                h('div', { className: 'dsh-tr-row' },
-                  h('div', null,
-                    h('div', { className: 'dsh-tr-label' }, '启用长思考'),
-                    h('div', { className: 'dsh-tr-hint' }, '关闭时速度优先（默认）')
-                  ),
-                  h('button', {
-                    className: 'dsh-tr-switch' + (draft.enableThinking ? ' on' : ''),
-                    type: 'button',
-                    role: 'switch',
-                    'aria-checked': draft.enableThinking ? 'true' : 'false',
-                    onClick: function () { patch('enableThinking', !draft.enableThinking); }
-                  }, h('span', { className: 'dsh-tr-knob' }))
-                )
-              ),
               // language section
               h('div', { className: 'dsh-tr-sec' },
                 h('div', { className: 'dsh-tr-sec-title' }, '翻译语种'),
@@ -393,9 +369,13 @@
                     h('select', {
                       className: 'dsh-tr-select',
                       value: draft.languageA || 'zh',
-                      onChange: function (e) { patch('languageA', e.target.value); }
+                      onChange: function (e) { setLanguage('a', e.target.value); }
                     }, LANGUAGES.map(function (lang) {
-                      return h('option', { key: lang.code, value: lang.code }, lang.name);
+                      return h('option', {
+                        key: lang.code,
+                        value: lang.code,
+                        disabled: lang.code === draft.languageB
+                      }, lang.name);
                     }))
                   ),
                   h('div', { className: 'dsh-tr-field' },
@@ -403,13 +383,20 @@
                     h('select', {
                       className: 'dsh-tr-select',
                       value: draft.languageB || 'en',
-                      onChange: function (e) { patch('languageB', e.target.value); }
+                      onChange: function (e) { setLanguage('b', e.target.value); }
                     }, LANGUAGES.map(function (lang) {
-                      return h('option', { key: lang.code, value: lang.code }, lang.name);
+                      return h('option', {
+                        key: lang.code,
+                        value: lang.code,
+                        disabled: lang.code === draft.languageA
+                      }, lang.name);
                     }))
                   )
                 ),
-                h('div', { className: 'dsh-tr-hint' }, '双向翻译：输入语种 A 时译为语种 B，其余一律译为语种 A。')
+                h('div', { className: 'dsh-tr-hint' }, '双向翻译：文本以语种 A 为主时译为语种 B，其余（混合文本按主要语种判断）译为语种 A。A 与 B 不能相同。'),
+                h('div', { className: 'dsh-tr-hint' }, modelInfo
+                  ? '翻译模型：' + modelInfo.provider + ' / ' + modelInfo.model + '（跟随 DSH 默认模型，无需在这里配置）'
+                  : '翻译模型：跟随 DSH 当前默认模型，无需在这里配置。')
               ),
               // glossary section
               h('div', { className: 'dsh-tr-sec' },
@@ -490,6 +477,12 @@
         var langA = LANG_NAMES[config.languageA] || config.languageA;
         var langB = LANG_NAMES[config.languageB] || config.languageB;
 
+        // 迁移：首次挂载时用规范化后的配置覆盖 localStorage，
+        // 把旧版本遗留的 provider/model/baseUrl/apiKey 字段清出去。
+        useEffect(function () {
+          writeConfig(normalizeConfig(config));
+        }, []);
+
         var run = useCallback(function () {
           var text = source;
           if (!text.trim() || busy) return;
@@ -541,8 +534,9 @@
         }
 
         function saveSettings(next) {
-          setConfig(next);
-          writeConfig(next);
+          var normalized = normalizeConfig(next);
+          setConfig(normalized);
+          writeConfig(normalized);
           setSettingsOpen(false);
         }
 
